@@ -2,8 +2,8 @@
  * Расчёт отчёта на дату. Чистая функция: данные + дата -> отчёт, без ввода-вывода.
  * Номера правил в комментариях - пункты DECISIONS.md.
  */
-import { happenedBy, type IsoDate } from './dates.ts';
-import { max, min, sum, type Kopecks } from './money.ts';
+import { formatDate, happenedBy, type IsoDate } from './dates.ts';
+import { formatMoney, max, min, sum, type Kopecks } from './money.ts';
 import type { Dataset, DisputedPayments, Payment, Work } from './model.ts';
 
 export type WorkState = 'done' | 'planned' | 'cancelled';
@@ -70,6 +70,8 @@ export interface ContractReport {
   /** Все платежи, существующие на дату. */
   payments: PaymentLine[];
   works: WorkLine[];
+  /** П. 8, 9: случаи, когда привязанные деньги перенесены в общий котёл договора. Требуют проверки. */
+  notices: string[];
 }
 
 export interface ReportTotals {
@@ -139,9 +141,18 @@ export function buildReport(data: Dataset, date: IsoDate, disputed: DisputedPaym
 
       // п. 5, 8: привязанные платежи - на свою работу, если она не отменена; иначе в котёл
       let pool: Kopecks = 0n;
+      const notices: string[] = [];
+      const workById = new Map(works.map((w) => [w.id, w]));
       const linkedRaw = new Map<string, Kopecks>();
       const disputedByWork = new Map<string, DisputedMark[]>();
       for (const p of paid) {
+        if (p.workId !== null && stateOf.get(p.workId) === 'cancelled') {
+          notices.push(
+            `${p.id} (${formatMoney(p.amount)}) привязан к работе ${p.workId}, которая отменена ` +
+              `${formatDate(workById.get(p.workId)!.cancelledAt!)}; деньги перенесены в общий котёл договора. ` +
+              'Проверьте, не должен ли подрядчик их вернуть.',
+          );
+        }
         if (p.workId !== null && stateOf.get(p.workId) !== 'cancelled') {
           linkedRaw.set(p.workId, (linkedRaw.get(p.workId) ?? 0n) + p.amount);
           if (p.disputedReason !== null) {
@@ -162,6 +173,12 @@ export function buildReport(data: Dataset, date: IsoDate, disputed: DisputedPaym
         const applied = min(raw, w.price);
         paidLinked.set(w.id, applied);
         pool += raw - applied;
+        if (raw > applied) {
+          notices.push(
+            `К работе ${w.id} привязано ${formatMoney(raw)} при цене ${formatMoney(w.price)}; ` +
+              `излишек ${formatMoney(raw - applied)} перенесён в общий котёл договора. Возможно, ошибка учёта.`,
+          );
+        }
       }
 
       // п. 6: котёл - на выполненные работы по дате приёмки (при равенстве - по номеру), каждую до цены
@@ -221,6 +238,7 @@ export function buildReport(data: Dataset, date: IsoDate, disputed: DisputedPaym
         queued,
         payments,
         works: workLines,
+        notices,
       };
     });
 

@@ -198,6 +198,14 @@ describe('5-7. Распределение платежей по работам',
     assert.equal(w(cr, 'W-1').remaining, 0n);
     assert.equal(w(cr, 'W-2').paidFromPool, rub('30'));
     assertInvariants(cr);
+    assert.equal(cr.notices.length, 1, 'излишек привязанного платежа - с предупреждением');
+    assert.match(cr.notices[0]!, /W-1.*130,00.*100,00.*30,00.*котёл/);
+  });
+
+  test('на реальных данных переносов в котёл нет - предупреждений нет', () => {
+    for (const date of ['2026-09-10', '2026-11-10', '2026-11-12']) {
+      for (const cr of buildReport(real, date).contracts) assert.deepEqual(cr.notices, [], `${cr.contractId} на ${date}`);
+    }
   });
 });
 
@@ -244,6 +252,18 @@ describe('8. Отменённые работы', () => {
     assertInvariants(before);
     assertInvariants(after);
   });
+
+  test('перенос денег с отменённой работы в котёл не проходит молча - есть предупреждение', () => {
+    const data = dataset({
+      contracts: [contract('D-1', '200')],
+      works: [work('W-1', 'D-1', '100', { done: '2026-01-05' }), work('W-2', 'D-1', '100', { cancelled: '2026-01-10' })],
+      payments: [payment('P-1', 'D-1', '60', { work: 'W-2', paid: '2026-01-01' })],
+    });
+    assert.deepEqual(c(buildReport(data, '2026-01-09'), 'D-1').notices, [], 'до отмены предупреждения нет');
+    const notices = c(buildReport(data, '2026-01-10'), 'D-1').notices;
+    assert.equal(notices.length, 1);
+    assert.match(notices[0]!, /P-1.*60,00.*W-2.*отменена 10\.01\.2026.*котёл/);
+  });
 });
 
 describe('10. Переплата', () => {
@@ -286,6 +306,15 @@ describe('11. Спорные платежи', () => {
     assert.equal(w14.paidLinked, rub('15000'));
     assert.ok(cr.payments.find((p) => p.id === 'P-3')!.disputedReason);
     for (const other of cr.works.filter((x) => x.workId !== 'W-14')) assert.deepEqual(other.disputed, []);
+  });
+
+  test('P-7 «Доплата» без привязки: помечен спорным в платежах договора, но учтён как обычный платёж', () => {
+    const cr = c(buildReport(real, '2026-11-10', disputed), 'D-2');
+    const p7 = cr.payments.find((p) => p.id === 'P-7')!;
+    assert.match(p7.disputedReason ?? '', /Доплата/);
+    assert.equal(cr.paidTotal, rub('75000'), 'пометка не меняет цифры');
+    assert.equal(cr.remaining, rub('15000'));
+    for (const wl of cr.works) assert.deepEqual(wl.disputed, [], 'платёж без привязки не помечает работы');
   });
 
   test('без списка спорных пометок нет, а цифры те же', () => {

@@ -81,9 +81,10 @@ function renderContract(c: ContractReport): string[] {
     ),
   );
   const disputedNotes = c.payments.filter((p) => p.disputedReason !== null && p.state === 'paid');
-  if (disputedNotes.length > 0) {
+  if (disputedNotes.length > 0 || c.notices.length > 0) {
     out.push('');
     for (const p of disputedNotes) out.push(`  (!) ${p.id}, ${formatMoney(p.amount)}: ${p.disputedReason}`);
+    for (const n of c.notices) out.push(`  (!) Перенос в котёл: ${n}`);
   }
   out.push('');
   out.push('  Итоги по договору');
@@ -215,7 +216,11 @@ export function renderCsv(report: Report): string {
       csvMoney(c.unallocatedAdvance),
       csvMoney(c.overpayment),
       csvMoney(c.queuedTotal),
-      `на ${formatDate(report.date)}; выплачено за работы ${formatMoney(c.paidOnWorks)}; договор минус активные работы ${formatMoney(c.contractMinusActive)}`,
+      [
+        `на ${formatDate(report.date)}; выплачено за работы ${formatMoney(c.paidOnWorks)}; договор минус активные работы ${formatMoney(c.contractMinusActive)}`,
+        ...c.payments.filter((p) => p.disputedReason !== null && p.state === 'paid' && p.workId === null).map((p) => `(!) спорный платёж ${p.id}: ${p.disputedReason}`),
+        ...c.notices.map((n) => `(!) перенос в котёл: ${n}`),
+      ].join('; '),
     ]);
   }
   return '﻿' + rows.map((r) => r.map(csvCell).join(';')).join('\r\n') + '\r\n';

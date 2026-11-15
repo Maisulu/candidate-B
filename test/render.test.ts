@@ -18,7 +18,18 @@ test('текстовый отчёт содержит ключевые строк
   assert.match(text, /в т\.ч\. аванс без привязки к работе\s+25 000,00/);
   assert.match(text, /В очереди на оплату \(ещё не выплачено\)\s+150 000,00\s+P-4/);
   assert.match(text, /P-2\s+50 000,00\s+возвращён 10\.09\.2026/);
-  assert.doesNotMatch(text, /P-8/);
+  assert.doesNotMatch(text, /^\s+P-8\s/m, 'P-8 от 12.11 нет в списке платежей');
+  assert.match(text, /\(!\) P-7, 5 000,00: .*Доплата/);
+  assert.match(text, /P-7\s+5 000,00\s+выплачен 02\.11\.2026\s+без привязки\s+Доплата {2}\(!\) спорный/);
+  assert.doesNotMatch(text, /Перенос в котёл/, 'на реальных данных переносов нет');
+});
+
+test('предупреждение о переносе в котёл выводится у договора', () => {
+  const cr = report.contracts[0]!;
+  const text = renderText({ ...report, contracts: [{ ...cr, notices: ['P-9: тест переноса'] }] });
+  assert.match(text, /\(!\) Перенос в котёл: P-9: тест переноса/);
+  const csv = renderCsv({ ...report, contracts: [{ ...cr, notices: ['P-9: тест переноса'] }] });
+  assert.match(csv, /итог договора;D-1;.*P-9: тест переноса/);
 });
 
 test('предупреждения по данным выводятся в конце', () => {
