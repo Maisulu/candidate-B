@@ -1,0 +1,19 @@
+{
+  "name": "contract-advance-report",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Отчёт по оплатам работ и договоров на дату",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "report": "node --disable-warning=ExperimentalWarning src/cli.ts",
+    "test": "node --disable-warning=ExperimentalWarning --test \"test/**/*.test.ts\"",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "typescript": "^5.9.3"
+  }
+}
